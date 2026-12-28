@@ -6,7 +6,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 920, 480
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Cute Mario Run — Pygame")
+pygame.display.set_caption("Cute Mario Run — Extra Cute Edition")
 clock = pygame.time.Clock()
 
 # Palette cute & douce
@@ -23,12 +23,35 @@ MARIO_SKIN = (255, 214, 184)
 MARIO_BLUE = (78, 128, 218)
 PIPE_GREEN = (72, 186, 132)
 BLOCK_GOLD = (255, 206, 86)
+HEART_PINK = (244, 92, 136)
 OUTLINE = (46, 36, 54)
 TEXT_DARK = (54, 42, 68)
 
 font_big = pygame.font.SysFont("Arial", 32, bold=True)
 font_hud = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 15)
+
+
+class Sparkle:
+    def __init__(self, x, y, color):
+        self.x = float(x)
+        self.y = float(y)
+        self.vx = random.uniform(-2.6, 2.6)
+        self.vy = random.uniform(-3.8, -0.8)
+        self.life = 24
+        self.color = color
+
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+        self.vy += 0.16
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        sz = max(3, int(self.life / 4))
+        pygame.draw.rect(surface, self.color, (int(self.x), int(self.y), sz, sz), border_radius=2)
 
 
 class Player:
@@ -40,12 +63,18 @@ class Player:
         self.y = float(ground_y - self.h)
         self.vy = 0.0
         self.on_ground = True
-        self.anim = 0.0
+        self.jumps_left = 2
+        self.invuln = 0
 
-    def jump(self):
-        if self.on_ground:
-            self.vy = -14.5
+    def jump(self, sparkles):
+        if self.jumps_left > 0:
+            is_double = not self.on_ground
+            self.vy = -13.2 if is_double else -14.6
             self.on_ground = False
+            self.jumps_left -= 1
+            if is_double:
+                for _ in range(7):
+                    sparkles.append(Sparkle(self.x + self.w // 2, self.y + self.h, CLOUD_WHITE))
 
     def update(self):
         self.vy += 0.68
@@ -55,14 +84,19 @@ class Player:
             self.y = float(floor)
             self.vy = 0.0
             self.on_ground = True
-        self.anim += 0.18
+            self.jumps_left = 2
+        if self.invuln > 0:
+            self.invuln -= 1
 
     def rect(self):
         return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
 
-    def draw(self, surface):
+    def draw(self, surface, ticks):
+        if self.invuln > 0 and (ticks // 80) % 2 == 0:
+            return
+
         ix, iy = int(self.x), int(self.y)
-        step = int(math_step := (pygame.time.get_ticks() * 0.012)) % 2 if self.on_ground else 0
+        step = int(ticks * 0.012) % 2 if self.on_ground else 0
 
         # Jambes
         pygame.draw.rect(surface, OUTLINE, (ix + 5, iy + 32, 10, 12))
@@ -78,7 +112,8 @@ class Player:
         # Tête
         pygame.draw.rect(surface, OUTLINE, (ix + 6, iy + 6, 22, 16), border_radius=5)
         pygame.draw.rect(surface, MARIO_SKIN, (ix + 7, iy + 7, 20, 14), border_radius=4)
-        pygame.draw.rect(surface, OUTLINE, (ix + 20, iy + 12, 3, 4))  # œil
+        pygame.draw.rect(surface, OUTLINE, (ix + 20, iy + 12, 3, 4))
+        pygame.draw.rect(surface, (255, 164, 184), (ix + 15, iy + 15, 4, 3))  # petite joue rose
 
         # Casquette cute
         pygame.draw.rect(surface, OUTLINE, (ix + 4, iy, 28, 10), border_radius=5)
@@ -97,6 +132,7 @@ class Obstacle:
             self.w = 34
             self.h = 34
         self.y = float(ground_y - self.h)
+        self.hit = False
 
     def rect(self):
         return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
@@ -115,10 +151,11 @@ class Obstacle:
             pygame.draw.circle(surface, OUTLINE, (ix + self.w - 8, iy + 8), 2)
 
 
-class Coin:
-    def __init__(self, x, y):
+class CollectItem:
+    def __init__(self, x, y, kind="coin"):
         self.x = float(x)
         self.y = float(y)
+        self.kind = kind  # coin | heart
         self.r = 11
         self.collected = False
 
@@ -130,9 +167,16 @@ class Coin:
             return
         bob = int((ticks * 0.006) % 2) * 2
         ix, iy = int(self.x), int(self.y) - bob
-        pygame.draw.circle(surface, OUTLINE, (ix, iy), self.r + 2)
-        pygame.draw.circle(surface, BLOCK_GOLD, (ix, iy), self.r)
-        pygame.draw.rect(surface, (255, 245, 196), (ix - 2, iy - 6, 4, 12), border_radius=2)
+        if self.kind == "coin":
+            pygame.draw.circle(surface, OUTLINE, (ix, iy), self.r + 2)
+            pygame.draw.circle(surface, BLOCK_GOLD, (ix, iy), self.r)
+            pygame.draw.rect(surface, (255, 245, 196), (ix - 2, iy - 6, 4, 12), border_radius=2)
+        else:
+            pygame.draw.circle(surface, OUTLINE, (ix - 5, iy - 2), 8)
+            pygame.draw.circle(surface, OUTLINE, (ix + 5, iy - 2), 8)
+            pygame.draw.circle(surface, HEART_PINK, (ix - 5, iy - 2), 6)
+            pygame.draw.circle(surface, HEART_PINK, (ix + 5, iy - 2), 6)
+            pygame.draw.polygon(surface, HEART_PINK, [(ix - 11, iy), (ix + 11, iy), (ix, iy + 12)])
 
 
 def draw_sky(surface):
@@ -144,29 +188,49 @@ def draw_sky(surface):
         pygame.draw.line(surface, (r, g, b), (0, y), (WIDTH, y))
 
 
+def draw_hearts(surface, lives):
+    for i in range(3):
+        hx = 26 + i * 30
+        hy = 56
+        col = HEART_PINK if i < lives else (210, 198, 214)
+        pygame.draw.circle(surface, OUTLINE, (hx - 5, hy - 2), 8)
+        pygame.draw.circle(surface, OUTLINE, (hx + 5, hy - 2), 8)
+        pygame.draw.circle(surface, col, (hx - 5, hy - 2), 6)
+        pygame.draw.circle(surface, col, (hx + 5, hy - 2), 6)
+        pygame.draw.polygon(surface, col, [(hx - 11, hy), (hx + 11, hy), (hx, hy + 12)])
+
+
 def main():
     ground_y = HEIGHT - 84
     player = Player(ground_y)
     obstacles = []
-    coins = []
+    items = []
+    sparkles = []
 
     scroll = 0.0
     speed = 5.4
     score = 0
     best_score = 0
+    lives = 3
     spawn_timer = 45
+    paused = False
     game_over = False
 
     def reset_game():
-        nonlocal obstacles, coins, speed, score, spawn_timer, game_over
+        nonlocal obstacles, items, sparkles, speed, score, lives, spawn_timer, paused, game_over
         player.y = float(ground_y - player.h)
         player.vy = 0.0
         player.on_ground = True
+        player.jumps_left = 2
+        player.invuln = 0
         obstacles = []
-        coins = []
+        items = []
+        sparkles = []
         speed = 5.4
         score = 0
+        lives = 3
         spawn_timer = 40
+        paused = False
         game_over = False
 
     running = True
@@ -177,20 +241,22 @@ def main():
             if event.type == pygame.QUIT:
                 running = False
             elif event.type == pygame.KEYDOWN:
-                if event.key in (pygame.K_SPACE, pygame.K_UP, pygame.K_w):
+                if event.key == pygame.K_p and not game_over:
+                    paused = not paused
+                elif event.key in (pygame.K_SPACE, pygame.K_UP, pygame.K_w):
                     if game_over:
                         reset_game()
-                    else:
-                        player.jump()
+                    elif not paused:
+                        player.jump(sparkles)
                 elif event.key == pygame.K_r:
                     reset_game()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if game_over:
                     reset_game()
-                else:
-                    player.jump()
+                elif not paused:
+                    player.jump(sparkles)
 
-        if not game_over:
+        if not game_over and not paused:
             scroll += speed
             speed = min(10.5, speed + 0.0018)
             player.update()
@@ -200,39 +266,57 @@ def main():
                 kind = random.choice(["pipe", "pipe", "block"])
                 obs = Obstacle(WIDTH + 40, ground_y, kind=kind)
                 obstacles.append(obs)
-                if random.random() < 0.75:
-                    coin_y = ground_y - obs.h - random.choice([45, 75])
-                    coins.append(Coin(WIDTH + 62, coin_y))
+                if random.random() < 0.78:
+                    item_kind = "heart" if (lives < 3 and random.random() < 0.18) else "coin"
+                    item_y = ground_y - obs.h - random.choice([48, 82])
+                    items.append(CollectItem(WIDTH + 62, item_y, kind=item_kind))
                 spawn_timer = random.randint(58, 105)
 
             p_rect = player.rect()
             for obs in obstacles[:]:
                 obs.x -= speed
-                if obs.rect().inflate(-6, -4).colliderect(p_rect):
-                    game_over = True
-                    best_score = max(best_score, score)
+                if not obs.hit and player.invuln == 0 and obs.rect().inflate(-6, -4).colliderect(p_rect):
+                    obs.hit = True
+                    lives -= 1
+                    player.invuln = 75
+                    for _ in range(10):
+                        sparkles.append(Sparkle(player.x + 16, player.y + 20, HEART_PINK))
+                    if lives <= 0:
+                        game_over = True
+                        best_score = max(best_score, score)
                 if obs.x < -90:
                     obstacles.remove(obs)
-                    score += 1
+                    if not obs.hit:
+                        score += 1
 
-            for c in coins[:]:
-                c.x -= speed
-                if not c.collected and c.rect().inflate(6, 6).colliderect(p_rect):
-                    c.collected = True
-                    score += 3
-                if c.x < -40:
-                    coins.remove(c)
+            for it in items[:]:
+                it.x -= speed
+                if not it.collected and it.rect().inflate(8, 8).colliderect(p_rect):
+                    it.collected = True
+                    if it.kind == "heart":
+                        lives = min(3, lives + 1)
+                        spark_col = HEART_PINK
+                    else:
+                        score += 3
+                        spark_col = BLOCK_GOLD
+                    for _ in range(8):
+                        sparkles.append(Sparkle(it.x, it.y, spark_col))
+                if it.x < -40:
+                    items.remove(it)
+
+            for sp in sparkles[:]:
+                sp.update()
+                if sp.life <= 0:
+                    sparkles.remove(sp)
 
         # Rendu
         draw_sky(screen)
 
-        # Nuages doux
         for i in range(5):
             cx = int((i * 230 - scroll * 0.22) % (WIDTH + 140)) - 70
             cy = 72 + (i % 2) * 34
             pygame.draw.ellipse(screen, CLOUD_WHITE, (cx, cy, 92, 34))
 
-        # Collines pastel
         for i in range(8):
             hx = int((i * 160 - scroll * 0.35) % (WIDTH + 180)) - 90
             pygame.draw.circle(screen, HILL_BACK, (hx, ground_y), 95)
@@ -240,24 +324,29 @@ def main():
             hx = int((i * 190 - scroll * 0.6) % (WIDTH + 200)) - 100
             pygame.draw.circle(screen, HILL_FRONT, (hx, ground_y + 12), 72)
 
-        # Sol
         pygame.draw.rect(screen, GROUND_DIRT, (0, ground_y, WIDTH, HEIGHT - ground_y))
         pygame.draw.rect(screen, GROUND_TOP, (0, ground_y, WIDTH, 18))
         pygame.draw.line(screen, OUTLINE, (0, ground_y), (WIDTH, ground_y), 3)
 
-        for c in coins:
-            c.draw(screen, ticks)
+        for it in items:
+            it.draw(screen, ticks)
         for obs in obstacles:
             obs.draw(screen)
-        player.draw(screen)
+        player.draw(screen, ticks)
+        for sp in sparkles:
+            sp.draw(screen)
 
         # HUD
         hud = font_hud.render(f"Score : {score}   |   Record : {best_score}", True, TEXT_DARK)
-        screen.blit(hud, (24, 18))
-        tip = font_small.render("Espace / Clic : Sauter   |   R : Recommencer", True, TEXT_DARK)
+        screen.blit(hud, (24, 16))
+        draw_hearts(screen, lives)
+        tip = font_small.render("Double saut : Espace/Clic   |   P : Pause   |   R : Reset", True, TEXT_DARK)
         screen.blit(tip, (WIDTH - tip.get_width() - 24, 22))
 
-        if game_over:
+        if paused and not game_over:
+            msg = font_big.render("Pause — Appuie sur P pour reprendre", True, TEXT_DARK)
+            screen.blit(msg, (WIDTH // 2 - msg.get_width() // 2, HEIGHT // 2 - 26))
+        elif game_over:
             over = font_big.render("Oups ! Clique ou Espace pour rejouer", True, TEXT_DARK)
             screen.blit(over, (WIDTH // 2 - over.get_width() // 2, HEIGHT // 2 - 26))
 
