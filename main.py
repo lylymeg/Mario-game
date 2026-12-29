@@ -1,13 +1,19 @@
+import array
 import math
 import random
 import sys
 import pygame
 
 pygame.init()
+try:
+    pygame.mixer.init(frequency=22050, size=-16, channels=1, buffer=512)
+    AUDIO_OK = True
+except pygame.error:
+    AUDIO_OK = False
 
 WIDTH, HEIGHT = 920, 480
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Cute Mario Run — Baby Pink, Rainbow & Birds")
+pygame.display.set_caption("Cute Mario Run — Extra Cute & Sound")
 clock = pygame.time.Clock()
 
 # Palette bébé rose & nuages tout doux
@@ -21,12 +27,19 @@ GROUND_TOP = (255, 226, 236)
 GROUND_DIRT = (176, 132, 138)
 
 RAINBOW_COLORS = [
-    (255, 178, 204, 72),  # rose poudré
-    (255, 204, 178, 68),  # pêche
-    (255, 238, 184, 64),  # crème doré
-    (186, 236, 212, 62),  # menthe douce
-    (186, 216, 252, 60),  # bleu ciel
-    (218, 198, 248, 58),  # lavande
+    (255, 178, 204, 72),
+    (255, 204, 178, 68),
+    (255, 238, 184, 64),
+    (186, 236, 212, 62),
+    (186, 216, 252, 60),
+    (218, 198, 248, 58),
+]
+
+FLOWER_COLORS = [
+    (255, 148, 188),
+    (212, 178, 255),
+    (255, 224, 142),
+    (174, 226, 255),
 ]
 
 MARIO_RED = (238, 102, 142)
@@ -48,6 +61,52 @@ TEXT_DARK = (74, 52, 68)
 font_big = pygame.font.SysFont("Arial", 32, bold=True)
 font_hud = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 15)
+
+
+class CuteSoundEngine:
+    def __init__(self, enabled=True):
+        self.enabled = enabled and AUDIO_OK
+        self.sr = 22050
+        self.sounds = {}
+        if self.enabled:
+            self.sounds = {
+                "jump": self._tone(520, 0.11, 0.14),
+                "double": self._tone(740, 0.13, 0.15),
+                "coin": self._tone(988, 0.14, 0.15),
+                "heart": self._tone(660, 0.22, 0.16),
+                "stomp": self._tone(420, 0.10, 0.14),
+                "hurt": self._tone(240, 0.18, 0.16),
+            }
+
+    def _tone(self, freq, dur, vol):
+        n = int(self.sr * dur)
+        buf = array.array("h")
+        for i in range(n):
+            t = i / self.sr
+            env = math.exp(-t * (7.0 / max(0.04, dur)))
+            val = math.sin(2.0 * math.pi * freq * t) * env * vol
+            buf.append(max(-32767, min(32767, int(val * 32767))))
+        return pygame.mixer.Sound(buffer=buf.tobytes())
+
+    def play(self, name):
+        if self.enabled and name in self.sounds:
+            self.sounds[name].play()
+
+
+class GroundFlower:
+    def __init__(self, x, ground_y):
+        self.x = float(x)
+        self.ground_y = ground_y
+        self.color = random.choice(FLOWER_COLORS)
+        self.scale = random.uniform(0.75, 1.15)
+
+    def draw(self, surface):
+        ix = int(self.x)
+        iy = self.ground_y + 10
+        r = int(4 * self.scale)
+        for dx, dy in [(-r, 0), (r, 0), (0, -r), (0, r)]:
+            pygame.draw.circle(surface, self.color, (ix + dx, iy + dy), r)
+        pygame.draw.circle(surface, (255, 246, 198), (ix, iy), max(2, r - 1))
 
 
 class Sparkle:
@@ -98,16 +157,12 @@ class CuteBird:
 
         pygame.draw.polygon(surface, OUTLINE, [(ix - 14, iy), (ix - 23, iy - 5), (ix - 21, iy + 5)])
         pygame.draw.polygon(surface, BIRD_WING, [(ix - 13, iy), (ix - 20, iy - 3), (ix - 19, iy + 3)])
-
         pygame.draw.ellipse(surface, OUTLINE, (ix - 15, iy - 11, 30, 22))
         pygame.draw.ellipse(surface, BIRD_BODY, (ix - 13, iy - 9, 26, 18))
-
         pygame.draw.circle(surface, (255, 168, 198), (ix + 2, iy + 2), 3)
         pygame.draw.circle(surface, OUTLINE, (ix + 7, iy - 2), 2)
-
         pygame.draw.polygon(surface, OUTLINE, [(ix + 12, iy - 2), (ix + 20, iy + 1), (ix + 12, iy + 5)])
         pygame.draw.polygon(surface, BIRD_BEAK, [(ix + 13, iy - 1), (ix + 18, iy + 1), (ix + 13, iy + 4)])
-
         pygame.draw.ellipse(surface, OUTLINE, (ix - 8, iy - 5 + wing_dy, 15, 10))
         pygame.draw.ellipse(surface, BIRD_WING, (ix - 6, iy - 3 + wing_dy, 11, 6))
 
@@ -124,12 +179,13 @@ class Player:
         self.jumps_left = 2
         self.invuln = 0
 
-    def jump(self, sparkles):
+    def jump(self, sparkles, sound):
         if self.jumps_left > 0:
             is_double = not self.on_ground
             self.vy = -13.2 if is_double else -14.6
             self.on_ground = False
             self.jumps_left -= 1
+            sound.play("double" if is_double else "jump")
             if is_double:
                 for _ in range(7):
                     sparkles.append(Sparkle(self.x + self.w // 2, self.y + self.h, CLOUD_WHITE))
@@ -157,7 +213,6 @@ class Player:
     def draw(self, surface, ticks):
         if self.invuln > 0 and (ticks // 80) % 2 == 0:
             return
-
         ix, iy = int(self.x), int(self.y)
         step = int(ticks * 0.012) % 2 if self.on_ground else 0
 
@@ -165,16 +220,13 @@ class Player:
         pygame.draw.rect(surface, MARIO_BLUE, (ix + 6, iy + 33 + (step * 2 if self.on_ground else 0), 8, 9))
         pygame.draw.rect(surface, OUTLINE, (ix + 19, iy + 32, 10, 12))
         pygame.draw.rect(surface, MARIO_BLUE, (ix + 20, iy + 33 - (step * 2 if self.on_ground else 0), 8, 9))
-
         pygame.draw.rect(surface, OUTLINE, (ix + 4, iy + 18, 26, 17), border_radius=5)
         pygame.draw.rect(surface, MARIO_RED, (ix + 5, iy + 19, 24, 15), border_radius=4)
         pygame.draw.rect(surface, MARIO_BLUE, (ix + 9, iy + 25, 16, 9), border_radius=2)
-
         pygame.draw.rect(surface, OUTLINE, (ix + 6, iy + 6, 22, 16), border_radius=5)
         pygame.draw.rect(surface, MARIO_SKIN, (ix + 7, iy + 7, 20, 14), border_radius=4)
         pygame.draw.rect(surface, OUTLINE, (ix + 20, iy + 12, 3, 4))
         pygame.draw.rect(surface, (255, 154, 184), (ix + 14, iy + 15, 5, 3))
-
         pygame.draw.rect(surface, OUTLINE, (ix + 4, iy, 28, 10), border_radius=5)
         pygame.draw.rect(surface, MARIO_RED, (ix + 5, iy + 1, 26, 8), border_radius=4)
 
@@ -211,14 +263,12 @@ class MushroomEnemy:
         pygame.draw.rect(surface, (148, 106, 118), (ix + 7, iy + 23 + waddle, 7, 6), border_radius=2)
         pygame.draw.rect(surface, OUTLINE, (ix + 19, iy + 23 - waddle, 9, 8), border_radius=3)
         pygame.draw.rect(surface, (148, 106, 118), (ix + 20, iy + 24 - waddle, 7, 6), border_radius=2)
-
         pygame.draw.rect(surface, OUTLINE, (ix + 7, iy + 13, 20, 12), border_radius=5)
         pygame.draw.rect(surface, SHROOM_STEM, (ix + 9, iy + 14, 16, 10), border_radius=4)
         pygame.draw.rect(surface, OUTLINE, (ix + 12, iy + 17, 3, 4))
         pygame.draw.rect(surface, OUTLINE, (ix + 19, iy + 17, 3, 4))
         pygame.draw.rect(surface, (255, 168, 194), (ix + 10, iy + 20, 4, 2))
         pygame.draw.rect(surface, (255, 168, 194), (ix + 20, iy + 20, 4, 2))
-
         pygame.draw.rect(surface, OUTLINE, (ix, iy, self.w, 16), border_radius=8)
         pygame.draw.rect(surface, SHROOM_CAP, (ix + 2, iy + 2, self.w - 4, 12), border_radius=6)
         pygame.draw.circle(surface, SHROOM_SPOT, (ix + 10, iy + 8), 3)
@@ -293,18 +343,26 @@ def draw_sky(surface):
         pygame.draw.line(surface, (r, g, b), (0, y), (WIDTH, y))
 
 
+def draw_sky_stars(surface, ticks):
+    coords = [(95, 52), (240, 88), (380, 44), (560, 74), (710, 48), (850, 92)]
+    for idx, (sx, sy) in enumerate(coords):
+        pulse = 0.5 + 0.5 * math.sin(ticks * 0.005 + idx * 1.4)
+        sz = 3 if pulse > 0.65 else 2
+        col = (255, 250, 224) if pulse > 0.5 else (255, 210, 232)
+        pygame.draw.rect(surface, col, (sx - sz, sy, sz * 2 + 1, 2))
+        pygame.draw.rect(surface, col, (sx, sy - sz, 2, sz * 2 + 1))
+
+
 def draw_pastel_rainbow(surface):
     rainbow_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     cx = int(WIDTH * 0.62)
     cy = HEIGHT - 78
     base_radius = 290
     band_width = 16
-
     for i, col in enumerate(RAINBOW_COLORS):
         r = base_radius - i * (band_width - 2)
         rect = pygame.Rect(cx - r, cy - r, r * 2, r * 2)
         pygame.draw.arc(rainbow_surf, col, rect, 0, math.pi, band_width)
-
     surface.blit(rainbow_surf, (0, 0))
 
 
@@ -327,17 +385,19 @@ def draw_hearts(surface, lives):
         pygame.draw.circle(surface, OUTLINE, (hx + 5, hy - 2), 8)
         pygame.draw.circle(surface, col, (hx - 5, hy - 2), 6)
         pygame.draw.circle(surface, col, (hx + 5, hy - 2), 6)
-        pygame.draw.polygon(surface, col, [(hx - 11, hy), (ix := hx + 11, hy), (hx, hy + 12)])
+        pygame.draw.polygon(surface, col, [(hx - 11, hy), (hx + 11, hy), (hx, hy + 12)])
 
 
 def main():
     ground_y = HEIGHT - 84
+    sound = CuteSoundEngine(enabled=True)
     player = Player(ground_y)
     obstacles = []
     mushrooms = []
     items = []
     sparkles = []
     birds = [CuteBird(random.randint(320, WIDTH + 120)) for _ in range(3)]
+    flowers = [GroundFlower(i * 68 + random.randint(0, 26), ground_y) for i in range(16)]
 
     scroll = 0.0
     speed = 5.4
@@ -379,25 +439,33 @@ def main():
             if event.type == pygame.QUIT:
                 running = False
             elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_p and not game_over:
+                if event.key == pygame.K_m:
+                    sound.enabled = not sound.enabled
+                elif event.key == pygame.K_p and not game_over:
                     paused = not paused
                 elif event.key in (pygame.K_SPACE, pygame.K_UP, pygame.K_w):
                     if game_over:
                         reset_game()
                     elif not paused:
-                        player.jump(sparkles)
+                        player.jump(sparkles, sound)
                 elif event.key == pygame.K_r:
                     reset_game()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if game_over:
                     reset_game()
                 elif not paused:
-                    player.jump(sparkles)
+                    player.jump(sparkles, sound)
 
         if not game_over and not paused:
             scroll += speed
             speed = min(10.5, speed + 0.0018)
             player.update()
+
+            for fl in flowers:
+                fl.x -= speed
+                if fl.x < -20:
+                    fl.x = WIDTH + random.randint(10, 45)
+                    fl.color = random.choice(FLOWER_COLORS)
 
             spawn_timer -= 1
             if spawn_timer <= 0:
@@ -438,6 +506,7 @@ def main():
                     obs.hit = True
                     lives -= 1
                     player.invuln = 75
+                    sound.play("hurt")
                     for _ in range(10):
                         sparkles.append(Sparkle(player.x + 16, player.y + 20, HEART_PINK))
                     if lives <= 0:
@@ -457,18 +526,19 @@ def main():
                         sh.squash_timer = 18
                         player.bounce()
                         score += 2
+                        sound.play("stomp")
                         for _ in range(9):
                             sparkles.append(Sparkle(sh_rect.centerx, sh_rect.top, SHROOM_CAP))
                     elif not sh.hit and player.invuln == 0:
                         sh.hit = True
                         lives -= 1
                         player.invuln = 75
+                        sound.play("hurt")
                         for _ in range(10):
                             sparkles.append(Sparkle(player.x + 16, player.y + 20, HEART_PINK))
                         if lives <= 0:
                             game_over = True
                             best_score = max(best_score, score)
-
                 if sh.x < -60 or (sh.squashed and sh.squash_timer <= 0):
                     mushrooms.remove(sh)
 
@@ -479,9 +549,11 @@ def main():
                     if it.kind == "heart":
                         lives = min(3, lives + 1)
                         spark_col = HEART_PINK
+                        sound.play("heart")
                     else:
                         score += 3
                         spark_col = BLOCK_GOLD
+                        sound.play("coin")
                     for _ in range(8):
                         sparkles.append(Sparkle(it.x, it.y, spark_col))
                 if it.x < -40:
@@ -493,6 +565,7 @@ def main():
                     sparkles.remove(sp)
 
         draw_sky(screen)
+        draw_sky_stars(screen, ticks)
         draw_pastel_rainbow(screen)
 
         for i in range(6):
@@ -509,11 +582,13 @@ def main():
             pygame.draw.circle(screen, HILL_BACK, (hx, ground_y), 95)
         for i in range(7):
             hx = int((i * 190 - scroll * 0.6) % (WIDTH + 200)) - 100
-            pygame.draw.circle(surface=screen, color=HILL_FRONT, center=(hx, ground_y + 12), radius=72)
+            pygame.draw.circle(screen, HILL_FRONT, (hx, ground_y + 12), 72)
 
         pygame.draw.rect(screen, GROUND_DIRT, (0, ground_y, WIDTH, HEIGHT - ground_y))
         pygame.draw.rect(screen, GROUND_TOP, (0, ground_y, WIDTH, 18))
         pygame.draw.line(screen, OUTLINE, (0, ground_y), (WIDTH, ground_y), 3)
+        for fl in flowers:
+            fl.draw(screen)
 
         for it in items:
             it.draw(screen, ticks)
@@ -528,7 +603,8 @@ def main():
         hud = font_hud.render(f"Score : {score}   |   Record : {best_score}", True, TEXT_DARK)
         screen.blit(hud, (24, 16))
         draw_hearts(screen, lives)
-        tip = font_small.render("Double saut & oiseaux !   |   P : Pause   |   R : Reset", True, TEXT_DARK)
+        audio_lbl = "ON" if sound.enabled else "OFF"
+        tip = font_small.render(f"Son : {audio_lbl} (M)   |   P : Pause   |   R : Reset", True, TEXT_DARK)
         screen.blit(tip, (WIDTH - tip.get_width() - 24, 22))
 
         if paused and not game_over:
