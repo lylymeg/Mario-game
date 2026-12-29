@@ -6,7 +6,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 920, 480
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Cute Mario Run — Baby Pink Clouds")
+pygame.display.set_caption("Cute Mario Run — Baby Pink & Mushrooms")
 clock = pygame.time.Clock()
 
 # Palette bébé rose & nuages tout doux
@@ -26,6 +26,9 @@ PIPE_GREEN = (146, 214, 188)
 PIPE_LIGHT = (186, 236, 216)
 BLOCK_GOLD = (255, 216, 128)
 HEART_PINK = (248, 104, 154)
+SHROOM_CAP = (236, 118, 158)
+SHROOM_SPOT = (255, 246, 250)
+SHROOM_STEM = (255, 236, 222)
 OUTLINE = (74, 52, 68)
 TEXT_DARK = (74, 52, 68)
 
@@ -78,6 +81,11 @@ class Player:
                 for _ in range(7):
                     sparkles.append(Sparkle(self.x + self.w // 2, self.y + self.h, CLOUD_WHITE))
 
+    def bounce(self):
+        self.vy = -10.8
+        self.on_ground = False
+        self.jumps_left = 1
+
     def update(self):
         self.vy += 0.68
         self.y += self.vy
@@ -116,6 +124,55 @@ class Player:
 
         pygame.draw.rect(surface, OUTLINE, (ix + 4, iy, 28, 10), border_radius=5)
         pygame.draw.rect(surface, MARIO_RED, (ix + 5, iy + 1, 26, 8), border_radius=4)
+
+
+class MushroomEnemy:
+    def __init__(self, x, ground_y):
+        self.x = float(x)
+        self.ground_y = ground_y
+        self.w = 34
+        self.h = 30
+        self.y = float(ground_y - self.h)
+        self.extra_speed = random.uniform(1.1, 1.9)
+        self.squashed = False
+        self.squash_timer = 0
+        self.hit = False
+
+    def rect(self):
+        return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
+
+    def update(self, scroll_speed):
+        self.x -= scroll_speed + (0.0 if self.squashed else self.extra_speed)
+        if self.squashed:
+            self.squash_timer -= 1
+
+    def draw(self, surface, ticks):
+        ix, iy = int(self.x), int(self.y)
+        if self.squashed:
+            pygame.draw.rect(surface, OUTLINE, (ix, iy + 20, self.w, 10), border_radius=5)
+            pygame.draw.rect(surface, SHROOM_CAP, (ix + 2, iy + 22, self.w - 4, 6), border_radius=3)
+            return
+
+        waddle = int(ticks * 0.01) % 2
+        # Petits pieds qui trottinent
+        pygame.draw.rect(surface, OUTLINE, (ix + 6, iy + 22 + waddle, 9, 8), border_radius=3)
+        pygame.draw.rect(surface, (148, 106, 118), (ix + 7, iy + 23 + waddle, 7, 6), border_radius=2)
+        pygame.draw.rect(surface, OUTLINE, (ix + 19, iy + 23 - waddle, 9, 8), border_radius=3)
+        pygame.draw.rect(surface, (148, 106, 118), (ix + 20, iy + 24 - waddle, 7, 6), border_radius=2)
+
+        # Pied / visage cute
+        pygame.draw.rect(surface, OUTLINE, (ix + 7, iy + 13, 20, 12), border_radius=5)
+        pygame.draw.rect(surface, SHROOM_STEM, (ix + 9, iy + 14, 16, 10), border_radius=4)
+        pygame.draw.rect(surface, OUTLINE, (ix + 12, iy + 17, 3, 4))
+        pygame.draw.rect(surface, OUTLINE, (ix + 19, iy + 17, 3, 4))
+        pygame.draw.rect(surface, (255, 168, 194), (ix + 10, iy + 20, 4, 2))
+        pygame.draw.rect(surface, (255, 168, 194), (ix + 20, iy + 20, 4, 2))
+
+        # Chapeau rond rose fraise
+        pygame.draw.rect(surface, OUTLINE, (ix, iy, self.w, 16), border_radius=8)
+        pygame.draw.rect(surface, SHROOM_CAP, (ix + 2, iy + 2, self.w - 4, 12), border_radius=6)
+        pygame.draw.circle(surface, SHROOM_SPOT, (ix + 10, iy + 8), 3)
+        pygame.draw.circle(surface, SHROOM_SPOT, (ix + 23, iy + 7), 4)
 
 
 class Obstacle:
@@ -212,6 +269,7 @@ def main():
     ground_y = HEIGHT - 84
     player = Player(ground_y)
     obstacles = []
+    mushrooms = []
     items = []
     sparkles = []
 
@@ -221,23 +279,26 @@ def main():
     best_score = 0
     lives = 3
     spawn_timer = 45
+    shroom_timer = 115
     paused = False
     game_over = False
 
     def reset_game():
-        nonlocal obstacles, items, sparkles, speed, score, lives, spawn_timer, paused, game_over
+        nonlocal obstacles, mushrooms, items, sparkles, speed, score, lives, spawn_timer, shroom_timer, paused, game_over
         player.y = float(ground_y - player.h)
         player.vy = 0.0
         player.on_ground = True
         player.jumps_left = 2
         player.invuln = 0
         obstacles = []
+        mushrooms = []
         items = []
         sparkles = []
         speed = 5.4
         score = 0
         lives = 3
         spawn_timer = 40
+        shroom_timer = 110
         paused = False
         game_over = False
 
@@ -278,7 +339,15 @@ def main():
                     item_kind = "heart" if (lives < 3 and random.random() < 0.18) else "coin"
                     item_y = ground_y - obs.h - random.choice([48, 82])
                     items.append(CollectItem(WIDTH + 62, item_y, kind=item_kind))
-                spawn_timer = random.randint(58, 105)
+                spawn_timer = random.randint(64, 112)
+
+            shroom_timer -= 1
+            if shroom_timer <= 0:
+                # Évite d'apparaître directement dans un tuyau
+                too_close = any(abs(o.x - (WIDTH + 40)) < 110 for o in obstacles)
+                if not too_close:
+                    mushrooms.append(MushroomEnemy(WIDTH + 40, ground_y))
+                shroom_timer = random.randint(120, 210)
 
             p_rect = player.rect()
             for obs in obstacles[:]:
@@ -296,6 +365,31 @@ def main():
                     obstacles.remove(obs)
                     if not obs.hit:
                         score += 1
+
+            for sh in mushrooms[:]:
+                sh.update(speed)
+                sh_rect = sh.rect()
+                if not sh.squashed and sh_rect.inflate(-4, -4).colliderect(p_rect):
+                    # Stomp si le joueur descend sur le chapeau
+                    if player.vy > 0 and p_rect.bottom <= sh_rect.centery + 8:
+                        sh.squashed = True
+                        sh.squash_timer = 18
+                        player.bounce()
+                        score += 2
+                        for _ in range(9):
+                            sparkles.append(Sparkle(sh_rect.centerx, sh_rect.top, SHROOM_CAP))
+                    elif not sh.hit and player.invuln == 0:
+                        sh.hit = True
+                        lives -= 1
+                        player.invuln = 75
+                        for _ in range(10):
+                            sparkles.append(Sparkle(player.x + 16, player.y + 20, HEART_PINK))
+                        if lives <= 0:
+                            game_over = True
+                            best_score = max(best_score, score)
+
+                if sh.x < -60 or (sh.squashed and sh.squash_timer <= 0):
+                    mushrooms.remove(sh)
 
             for it in items[:]:
                 it.x -= speed
@@ -330,7 +424,7 @@ def main():
             pygame.draw.circle(screen, HILL_BACK, (hx, ground_y), 95)
         for i in range(7):
             hx = int((i * 190 - scroll * 0.6) % (WIDTH + 200)) - 100
-            pygame.draw.circle(screen, HILL_FRONT, (hx, ground_y + 12), 72)
+            pygame.draw.circle(surface=screen, color=HILL_FRONT, center=(hx, ground_y + 12), radius=72)
 
         pygame.draw.rect(screen, GROUND_DIRT, (0, ground_y, WIDTH, HEIGHT - ground_y))
         pygame.draw.rect(screen, GROUND_TOP, (0, ground_y, WIDTH, 18))
@@ -340,6 +434,8 @@ def main():
             it.draw(screen, ticks)
         for obs in obstacles:
             obs.draw(screen)
+        for sh in mushrooms:
+            sh.draw(screen, ticks)
         player.draw(screen, ticks)
         for sp in sparkles:
             sp.draw(screen)
@@ -347,7 +443,7 @@ def main():
         hud = font_hud.render(f"Score : {score}   |   Record : {best_score}", True, TEXT_DARK)
         screen.blit(hud, (24, 16))
         draw_hearts(screen, lives)
-        tip = font_small.render("Double saut : Espace/Clic   |   P : Pause   |   R : Reset", True, TEXT_DARK)
+        tip = font_small.render("Saute sur les champignons !   |   P : Pause   |   R : Reset", True, TEXT_DARK)
         screen.blit(tip, (WIDTH - tip.get_width() - 24, 22))
 
         if paused and not game_over:
