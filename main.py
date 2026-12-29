@@ -7,7 +7,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 920, 480
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Cute Mario Run — Baby Pink, Mushrooms & Birds")
+pygame.display.set_caption("Cute Mario Run — Baby Pink, Rainbow & Birds")
 clock = pygame.time.Clock()
 
 # Palette bébé rose & nuages tout doux
@@ -19,6 +19,15 @@ HILL_BACK = (238, 198, 224)
 HILL_FRONT = (248, 182, 208)
 GROUND_TOP = (255, 226, 236)
 GROUND_DIRT = (176, 132, 138)
+
+RAINBOW_COLORS = [
+    (255, 178, 204, 72),  # rose poudré
+    (255, 204, 178, 68),  # pêche
+    (255, 238, 184, 64),  # crème doré
+    (186, 236, 212, 62),  # menthe douce
+    (186, 216, 252, 60),  # bleu ciel
+    (218, 198, 248, 58),  # lavande
+]
 
 MARIO_RED = (238, 102, 142)
 MARIO_SKIN = (255, 224, 204)
@@ -87,23 +96,18 @@ class CuteBird:
         flap_speed = 1.6 if self.cheer_timer > 0 else 1.0
         wing_dy = int(math.sin(self.phase * flap_speed) * 7)
 
-        # Queue
         pygame.draw.polygon(surface, OUTLINE, [(ix - 14, iy), (ix - 23, iy - 5), (ix - 21, iy + 5)])
         pygame.draw.polygon(surface, BIRD_WING, [(ix - 13, iy), (ix - 20, iy - 3), (ix - 19, iy + 3)])
 
-        # Corps tout rond
         pygame.draw.ellipse(surface, OUTLINE, (ix - 15, iy - 11, 30, 22))
         pygame.draw.ellipse(surface, BIRD_BODY, (ix - 13, iy - 9, 26, 18))
 
-        # Joue rose & œil cute
         pygame.draw.circle(surface, (255, 168, 198), (ix + 2, iy + 2), 3)
         pygame.draw.circle(surface, OUTLINE, (ix + 7, iy - 2), 2)
 
-        # Bec doré
         pygame.draw.polygon(surface, OUTLINE, [(ix + 12, iy - 2), (ix + 20, iy + 1), (ix + 12, iy + 5)])
         pygame.draw.polygon(surface, BIRD_BEAK, [(ix + 13, iy - 1), (ix + 18, iy + 1), (ix + 13, iy + 4)])
 
-        # Aile qui bat
         pygame.draw.ellipse(surface, OUTLINE, (ix - 8, iy - 5 + wing_dy, 15, 10))
         pygame.draw.ellipse(surface, BIRD_WING, (ix - 6, iy - 3 + wing_dy, 11, 6))
 
@@ -289,6 +293,21 @@ def draw_sky(surface):
         pygame.draw.line(surface, (r, g, b), (0, y), (WIDTH, y))
 
 
+def draw_pastel_rainbow(surface):
+    rainbow_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    cx = int(WIDTH * 0.62)
+    cy = HEIGHT - 78
+    base_radius = 290
+    band_width = 16
+
+    for i, col in enumerate(RAINBOW_COLORS):
+        r = base_radius - i * (band_width - 2)
+        rect = pygame.Rect(cx - r, cy - r, r * 2, r * 2)
+        pygame.draw.arc(rainbow_surf, col, rect, 0, math.pi, band_width)
+
+    surface.blit(rainbow_surf, (0, 0))
+
+
 def draw_cloud(surface, x, y, scale=1.0):
     w = int(84 * scale)
     h = int(28 * scale)
@@ -308,7 +327,7 @@ def draw_hearts(surface, lives):
         pygame.draw.circle(surface, OUTLINE, (hx + 5, hy - 2), 8)
         pygame.draw.circle(surface, col, (hx - 5, hy - 2), 6)
         pygame.draw.circle(surface, col, (hx + 5, hy - 2), 6)
-        pygame.draw.polygon(surface, col, [(hx - 11, hy), (hx + 11, hy), (hx, hy + 12)])
+        pygame.draw.polygon(surface, col, [(hx - 11, hy), (ix := hx + 11, hy), (hx, hy + 12)])
 
 
 def main():
@@ -474,6 +493,7 @@ def main():
                     sparkles.remove(sp)
 
         draw_sky(screen)
+        draw_pastel_rainbow(screen)
 
         for i in range(6):
             cx = int((i * 205 - scroll * 0.22) % (WIDTH + 160)) - 90
@@ -489,7 +509,7 @@ def main():
             pygame.draw.circle(screen, HILL_BACK, (hx, ground_y), 95)
         for i in range(7):
             hx = int((i * 190 - scroll * 0.6) % (WIDTH + 200)) - 100
-            pygame.draw.circle(screen, HILL_FRONT, (hx, ground_y + 12), 72)
+            pygame.draw.circle(surface=screen, color=HILL_FRONT, center=(hx, ground_y + 12), radius=72)
 
         pygame.draw.rect(screen, GROUND_DIRT, (0, ground_y, WIDTH, HEIGHT - ground_y))
         pygame.draw.rect(screen, GROUND_TOP, (0, ground_y, WIDTH, 18))
