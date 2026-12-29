@@ -1,12 +1,13 @@
-import pygame
+import math
 import random
 import sys
+import pygame
 
 pygame.init()
 
 WIDTH, HEIGHT = 920, 480
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Cute Mario Run — Baby Pink & Mushrooms")
+pygame.display.set_caption("Cute Mario Run — Baby Pink, Mushrooms & Birds")
 clock = pygame.time.Clock()
 
 # Palette bébé rose & nuages tout doux
@@ -29,6 +30,9 @@ HEART_PINK = (248, 104, 154)
 SHROOM_CAP = (236, 118, 158)
 SHROOM_SPOT = (255, 246, 250)
 SHROOM_STEM = (255, 236, 222)
+BIRD_BODY = (255, 248, 252)
+BIRD_WING = (255, 190, 216)
+BIRD_BEAK = (255, 198, 92)
 OUTLINE = (74, 52, 68)
 TEXT_DARK = (74, 52, 68)
 
@@ -57,6 +61,51 @@ class Sparkle:
             return
         sz = max(3, int(self.life / 4))
         pygame.draw.rect(surface, self.color, (int(self.x), int(self.y), sz, sz), border_radius=2)
+
+
+class CuteBird:
+    def __init__(self, x=None):
+        self.x = float(x if x is not None else WIDTH + random.randint(30, 180))
+        self.base_y = float(random.randint(68, 205))
+        self.y = self.base_y
+        self.speed = random.uniform(1.8, 3.2)
+        self.phase = random.uniform(0, math.pi * 2)
+        self.cheer_timer = 0
+
+    def update(self):
+        self.x -= self.speed
+        self.phase += 0.14
+        self.y = self.base_y + math.sin(self.phase * 0.45) * 10
+        if self.cheer_timer > 0:
+            self.cheer_timer -= 1
+
+    def rect(self):
+        return pygame.Rect(int(self.x - 16), int(self.y - 12), 32, 24)
+
+    def draw(self, surface):
+        ix, iy = int(self.x), int(self.y)
+        flap_speed = 1.6 if self.cheer_timer > 0 else 1.0
+        wing_dy = int(math.sin(self.phase * flap_speed) * 7)
+
+        # Queue
+        pygame.draw.polygon(surface, OUTLINE, [(ix - 14, iy), (ix - 23, iy - 5), (ix - 21, iy + 5)])
+        pygame.draw.polygon(surface, BIRD_WING, [(ix - 13, iy), (ix - 20, iy - 3), (ix - 19, iy + 3)])
+
+        # Corps tout rond
+        pygame.draw.ellipse(surface, OUTLINE, (ix - 15, iy - 11, 30, 22))
+        pygame.draw.ellipse(surface, BIRD_BODY, (ix - 13, iy - 9, 26, 18))
+
+        # Joue rose & œil cute
+        pygame.draw.circle(surface, (255, 168, 198), (ix + 2, iy + 2), 3)
+        pygame.draw.circle(surface, OUTLINE, (ix + 7, iy - 2), 2)
+
+        # Bec doré
+        pygame.draw.polygon(surface, OUTLINE, [(ix + 12, iy - 2), (ix + 20, iy + 1), (ix + 12, iy + 5)])
+        pygame.draw.polygon(surface, BIRD_BEAK, [(ix + 13, iy - 1), (ix + 18, iy + 1), (ix + 13, iy + 4)])
+
+        # Aile qui bat
+        pygame.draw.ellipse(surface, OUTLINE, (ix - 8, iy - 5 + wing_dy, 15, 10))
+        pygame.draw.ellipse(surface, BIRD_WING, (ix - 6, iy - 3 + wing_dy, 11, 6))
 
 
 class Player:
@@ -154,13 +203,11 @@ class MushroomEnemy:
             return
 
         waddle = int(ticks * 0.01) % 2
-        # Petits pieds qui trottinent
         pygame.draw.rect(surface, OUTLINE, (ix + 6, iy + 22 + waddle, 9, 8), border_radius=3)
         pygame.draw.rect(surface, (148, 106, 118), (ix + 7, iy + 23 + waddle, 7, 6), border_radius=2)
         pygame.draw.rect(surface, OUTLINE, (ix + 19, iy + 23 - waddle, 9, 8), border_radius=3)
         pygame.draw.rect(surface, (148, 106, 118), (ix + 20, iy + 24 - waddle, 7, 6), border_radius=2)
 
-        # Pied / visage cute
         pygame.draw.rect(surface, OUTLINE, (ix + 7, iy + 13, 20, 12), border_radius=5)
         pygame.draw.rect(surface, SHROOM_STEM, (ix + 9, iy + 14, 16, 10), border_radius=4)
         pygame.draw.rect(surface, OUTLINE, (ix + 12, iy + 17, 3, 4))
@@ -168,7 +215,6 @@ class MushroomEnemy:
         pygame.draw.rect(surface, (255, 168, 194), (ix + 10, iy + 20, 4, 2))
         pygame.draw.rect(surface, (255, 168, 194), (ix + 20, iy + 20, 4, 2))
 
-        # Chapeau rond rose fraise
         pygame.draw.rect(surface, OUTLINE, (ix, iy, self.w, 16), border_radius=8)
         pygame.draw.rect(surface, SHROOM_CAP, (ix + 2, iy + 2, self.w - 4, 12), border_radius=6)
         pygame.draw.circle(surface, SHROOM_SPOT, (ix + 10, iy + 8), 3)
@@ -272,6 +318,7 @@ def main():
     mushrooms = []
     items = []
     sparkles = []
+    birds = [CuteBird(random.randint(320, WIDTH + 120)) for _ in range(3)]
 
     scroll = 0.0
     speed = 5.4
@@ -280,11 +327,12 @@ def main():
     lives = 3
     spawn_timer = 45
     shroom_timer = 115
+    bird_timer = 180
     paused = False
     game_over = False
 
     def reset_game():
-        nonlocal obstacles, mushrooms, items, sparkles, speed, score, lives, spawn_timer, shroom_timer, paused, game_over
+        nonlocal obstacles, mushrooms, items, sparkles, birds, speed, score, lives, spawn_timer, shroom_timer, bird_timer, paused, game_over
         player.y = float(ground_y - player.h)
         player.vy = 0.0
         player.on_ground = True
@@ -294,11 +342,13 @@ def main():
         mushrooms = []
         items = []
         sparkles = []
+        birds = [CuteBird(random.randint(320, WIDTH + 120)) for _ in range(3)]
         speed = 5.4
         score = 0
         lives = 3
         spawn_timer = 40
         shroom_timer = 110
+        bird_timer = 180
         paused = False
         game_over = False
 
@@ -343,13 +393,26 @@ def main():
 
             shroom_timer -= 1
             if shroom_timer <= 0:
-                # Évite d'apparaître directement dans un tuyau
                 too_close = any(abs(o.x - (WIDTH + 40)) < 110 for o in obstacles)
                 if not too_close:
                     mushrooms.append(MushroomEnemy(WIDTH + 40, ground_y))
                 shroom_timer = random.randint(120, 210)
 
+            bird_timer -= 1
+            if bird_timer <= 0 and len(birds) < 5:
+                birds.append(CuteBird())
+                bird_timer = random.randint(200, 340)
+
             p_rect = player.rect()
+            for bird in birds[:]:
+                bird.update()
+                if bird.cheer_timer == 0 and bird.rect().inflate(24, 24).colliderect(p_rect):
+                    bird.cheer_timer = 45
+                    for _ in range(5):
+                        sparkles.append(Sparkle(bird.x, bird.y, BIRD_WING))
+                if bird.x < -60:
+                    birds.remove(bird)
+
             for obs in obstacles[:]:
                 obs.x -= speed
                 if not obs.hit and player.invuln == 0 and obs.rect().inflate(-6, -4).colliderect(p_rect):
@@ -370,7 +433,6 @@ def main():
                 sh.update(speed)
                 sh_rect = sh.rect()
                 if not sh.squashed and sh_rect.inflate(-4, -4).colliderect(p_rect):
-                    # Stomp si le joueur descend sur le chapeau
                     if player.vy > 0 and p_rect.bottom <= sh_rect.centery + 8:
                         sh.squashed = True
                         sh.squash_timer = 18
@@ -419,12 +481,15 @@ def main():
             sc = 0.85 if i % 2 == 0 else 1.15
             draw_cloud(screen, cx, cy, scale=sc)
 
+        for bird in birds:
+            bird.draw(screen)
+
         for i in range(8):
             hx = int((i * 160 - scroll * 0.35) % (WIDTH + 180)) - 90
             pygame.draw.circle(screen, HILL_BACK, (hx, ground_y), 95)
         for i in range(7):
             hx = int((i * 190 - scroll * 0.6) % (WIDTH + 200)) - 100
-            pygame.draw.circle(surface=screen, color=HILL_FRONT, center=(hx, ground_y + 12), radius=72)
+            pygame.draw.circle(screen, HILL_FRONT, (hx, ground_y + 12), 72)
 
         pygame.draw.rect(screen, GROUND_DIRT, (0, ground_y, WIDTH, HEIGHT - ground_y))
         pygame.draw.rect(screen, GROUND_TOP, (0, ground_y, WIDTH, 18))
@@ -443,7 +508,7 @@ def main():
         hud = font_hud.render(f"Score : {score}   |   Record : {best_score}", True, TEXT_DARK)
         screen.blit(hud, (24, 16))
         draw_hearts(screen, lives)
-        tip = font_small.render("Saute sur les champignons !   |   P : Pause   |   R : Reset", True, TEXT_DARK)
+        tip = font_small.render("Double saut & oiseaux !   |   P : Pause   |   R : Reset", True, TEXT_DARK)
         screen.blit(tip, (WIDTH - tip.get_width() - 24, 22))
 
         if paused and not game_over:
