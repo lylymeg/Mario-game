@@ -6,26 +6,28 @@ pygame.init()
 
 WIDTH, HEIGHT = 920, 480
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Cute Mario Run — Extra Cute Edition")
+pygame.display.set_caption("Cute Mario Run — Baby Pink Clouds")
 clock = pygame.time.Clock()
 
-# Palette cute & douce
-SKY_TOP = (255, 224, 238)
-SKY_BOTTOM = (212, 234, 255)
-CLOUD_WHITE = (255, 252, 255)
-HILL_BACK = (182, 214, 246)
-HILL_FRONT = (146, 206, 178)
-GROUND_TOP = (128, 214, 164)
-GROUND_DIRT = (164, 118, 96)
+# Palette bébé rose & nuages tout doux
+SKY_TOP = (255, 216, 232)
+SKY_BOTTOM = (255, 240, 246)
+CLOUD_WHITE = (255, 252, 254)
+CLOUD_SHADOW = (244, 216, 228)
+HILL_BACK = (238, 198, 224)
+HILL_FRONT = (248, 182, 208)
+GROUND_TOP = (255, 226, 236)
+GROUND_DIRT = (176, 132, 138)
 
-MARIO_RED = (232, 86, 108)
-MARIO_SKIN = (255, 214, 184)
-MARIO_BLUE = (78, 128, 218)
-PIPE_GREEN = (72, 186, 132)
-BLOCK_GOLD = (255, 206, 86)
-HEART_PINK = (244, 92, 136)
-OUTLINE = (46, 36, 54)
-TEXT_DARK = (54, 42, 68)
+MARIO_RED = (238, 102, 142)
+MARIO_SKIN = (255, 224, 204)
+MARIO_BLUE = (132, 158, 226)
+PIPE_GREEN = (146, 214, 188)
+PIPE_LIGHT = (186, 236, 216)
+BLOCK_GOLD = (255, 216, 128)
+HEART_PINK = (248, 104, 154)
+OUTLINE = (74, 52, 68)
+TEXT_DARK = (74, 52, 68)
 
 font_big = pygame.font.SysFont("Arial", 32, bold=True)
 font_hud = pygame.font.SysFont("Arial", 20, bold=True)
@@ -98,24 +100,20 @@ class Player:
         ix, iy = int(self.x), int(self.y)
         step = int(ticks * 0.012) % 2 if self.on_ground else 0
 
-        # Jambes
         pygame.draw.rect(surface, OUTLINE, (ix + 5, iy + 32, 10, 12))
         pygame.draw.rect(surface, MARIO_BLUE, (ix + 6, iy + 33 + (step * 2 if self.on_ground else 0), 8, 9))
         pygame.draw.rect(surface, OUTLINE, (ix + 19, iy + 32, 10, 12))
         pygame.draw.rect(surface, MARIO_BLUE, (ix + 20, iy + 33 - (step * 2 if self.on_ground else 0), 8, 9))
 
-        # Corps / salopette
         pygame.draw.rect(surface, OUTLINE, (ix + 4, iy + 18, 26, 17), border_radius=5)
         pygame.draw.rect(surface, MARIO_RED, (ix + 5, iy + 19, 24, 15), border_radius=4)
         pygame.draw.rect(surface, MARIO_BLUE, (ix + 9, iy + 25, 16, 9), border_radius=2)
 
-        # Tête
         pygame.draw.rect(surface, OUTLINE, (ix + 6, iy + 6, 22, 16), border_radius=5)
         pygame.draw.rect(surface, MARIO_SKIN, (ix + 7, iy + 7, 20, 14), border_radius=4)
         pygame.draw.rect(surface, OUTLINE, (ix + 20, iy + 12, 3, 4))
-        pygame.draw.rect(surface, (255, 164, 184), (ix + 15, iy + 15, 4, 3))  # petite joue rose
+        pygame.draw.rect(surface, (255, 154, 184), (ix + 14, iy + 15, 5, 3))
 
-        # Casquette cute
         pygame.draw.rect(surface, OUTLINE, (ix + 4, iy, 28, 10), border_radius=5)
         pygame.draw.rect(surface, MARIO_RED, (ix + 5, iy + 1, 26, 8), border_radius=4)
 
@@ -143,7 +141,7 @@ class Obstacle:
             pygame.draw.rect(surface, OUTLINE, (ix, iy, self.w, self.h), border_radius=6)
             pygame.draw.rect(surface, PIPE_GREEN, (ix + 3, iy + 3, self.w - 6, self.h - 6), border_radius=4)
             pygame.draw.rect(surface, OUTLINE, (ix - 4, iy, self.w + 8, 16), border_radius=4)
-            pygame.draw.rect(surface, (112, 214, 162), (ix - 1, iy + 3, self.w + 2, 10), border_radius=3)
+            pygame.draw.rect(surface, PIPE_LIGHT, (ix - 1, iy + 3, self.w + 2, 10), border_radius=3)
         else:
             pygame.draw.rect(surface, OUTLINE, (ix, iy, self.w, self.h), border_radius=5)
             pygame.draw.rect(surface, BLOCK_GOLD, (ix + 3, iy + 3, self.w - 6, self.h - 6), border_radius=3)
@@ -155,7 +153,7 @@ class CollectItem:
     def __init__(self, x, y, kind="coin"):
         self.x = float(x)
         self.y = float(y)
-        self.kind = kind  # coin | heart
+        self.kind = kind
         self.r = 11
         self.collected = False
 
@@ -170,7 +168,7 @@ class CollectItem:
         if self.kind == "coin":
             pygame.draw.circle(surface, OUTLINE, (ix, iy), self.r + 2)
             pygame.draw.circle(surface, BLOCK_GOLD, (ix, iy), self.r)
-            pygame.draw.rect(surface, (255, 245, 196), (ix - 2, iy - 6, 4, 12), border_radius=2)
+            pygame.draw.rect(surface, (255, 248, 220), (ix - 2, iy - 6, 4, 12), border_radius=2)
         else:
             pygame.draw.circle(surface, OUTLINE, (ix - 5, iy - 2), 8)
             pygame.draw.circle(surface, OUTLINE, (ix + 5, iy - 2), 8)
@@ -188,11 +186,21 @@ def draw_sky(surface):
         pygame.draw.line(surface, (r, g, b), (0, y), (WIDTH, y))
 
 
+def draw_cloud(surface, x, y, scale=1.0):
+    w = int(84 * scale)
+    h = int(28 * scale)
+    pygame.draw.ellipse(surface, CLOUD_SHADOW, (x, y + int(6 * scale), w, h))
+    pygame.draw.ellipse(surface, CLOUD_WHITE, (x, y, w, h))
+    pygame.draw.circle(surface, CLOUD_WHITE, (x + int(22 * scale), y + int(4 * scale)), int(18 * scale))
+    pygame.draw.circle(surface, CLOUD_WHITE, (x + int(48 * scale), y - int(2 * scale)), int(22 * scale))
+    pygame.draw.circle(surface, CLOUD_WHITE, (x + int(68 * scale), y + int(7 * scale)), int(14 * scale))
+
+
 def draw_hearts(surface, lives):
     for i in range(3):
         hx = 26 + i * 30
         hy = 56
-        col = HEART_PINK if i < lives else (210, 198, 214)
+        col = HEART_PINK if i < lives else (232, 206, 218)
         pygame.draw.circle(surface, OUTLINE, (hx - 5, hy - 2), 8)
         pygame.draw.circle(surface, OUTLINE, (hx + 5, hy - 2), 8)
         pygame.draw.circle(surface, col, (hx - 5, hy - 2), 6)
@@ -309,13 +317,13 @@ def main():
                 if sp.life <= 0:
                     sparkles.remove(sp)
 
-        # Rendu
         draw_sky(screen)
 
-        for i in range(5):
-            cx = int((i * 230 - scroll * 0.22) % (WIDTH + 140)) - 70
-            cy = 72 + (i % 2) * 34
-            pygame.draw.ellipse(screen, CLOUD_WHITE, (cx, cy, 92, 34))
+        for i in range(6):
+            cx = int((i * 205 - scroll * 0.22) % (WIDTH + 160)) - 90
+            cy = 58 + (i % 3) * 34
+            sc = 0.85 if i % 2 == 0 else 1.15
+            draw_cloud(screen, cx, cy, scale=sc)
 
         for i in range(8):
             hx = int((i * 160 - scroll * 0.35) % (WIDTH + 180)) - 90
@@ -336,7 +344,6 @@ def main():
         for sp in sparkles:
             sp.draw(screen)
 
-        # HUD
         hud = font_hud.render(f"Score : {score}   |   Record : {best_score}", True, TEXT_DARK)
         screen.blit(hud, (24, 16))
         draw_hearts(screen, lives)
