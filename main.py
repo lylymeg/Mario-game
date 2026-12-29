@@ -13,7 +13,7 @@ except pygame.error:
 
 WIDTH, HEIGHT = 920, 480
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Cute Mario Run — Extra Cute & Sound")
+pygame.display.set_caption("Cute Mario Run — Pastel Confetti Edition")
 clock = pygame.time.Clock()
 
 # Palette bébé rose & nuages tout doux
@@ -40,6 +40,15 @@ FLOWER_COLORS = [
     (212, 178, 255),
     (255, 224, 142),
     (174, 226, 255),
+]
+
+CONFETTI_COLORS = [
+    (255, 152, 194),
+    (255, 216, 138),
+    (166, 232, 206),
+    (174, 212, 255),
+    (218, 184, 255),
+    (255, 246, 214),
 ]
 
 MARIO_RED = (238, 102, 142)
@@ -76,6 +85,7 @@ class CuteSoundEngine:
                 "heart": self._tone(660, 0.22, 0.16),
                 "stomp": self._tone(420, 0.10, 0.14),
                 "hurt": self._tone(240, 0.18, 0.16),
+                "record": self._tone(1046, 0.26, 0.16),
             }
 
     def _tone(self, freq, dur, vol):
@@ -91,6 +101,33 @@ class CuteSoundEngine:
     def play(self, name):
         if self.enabled and name in self.sounds:
             self.sounds[name].play()
+
+
+class ConfettiPiece:
+    def __init__(self):
+        self.x = float(random.randint(10, WIDTH - 10))
+        self.y = float(random.randint(-90, -10))
+        self.vx = random.uniform(-1.1, 1.1)
+        self.vy = random.uniform(1.8, 3.8)
+        self.w = random.randint(6, 11)
+        self.h = random.randint(4, 8)
+        self.phase = random.uniform(0, math.pi * 2)
+        self.spin = random.uniform(0.08, 0.18)
+        self.color = random.choice(CONFETTI_COLORS)
+        self.life = random.randint(140, 230)
+
+    def update(self):
+        self.phase += self.spin
+        self.x += self.vx + math.sin(self.phase) * 0.9
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        scale_h = max(2, int(abs(math.cos(self.phase)) * self.h))
+        rect = pygame.Rect(int(self.x), int(self.y), self.w, scale_h)
+        pygame.draw.rect(surface, self.color, rect, border_radius=2)
 
 
 class GroundFlower:
@@ -396,6 +433,7 @@ def main():
     mushrooms = []
     items = []
     sparkles = []
+    confetti = []
     birds = [CuteBird(random.randint(320, WIDTH + 120)) for _ in range(3)]
     flowers = [GroundFlower(i * 68 + random.randint(0, 26), ground_y) for i in range(16)]
 
@@ -403,6 +441,9 @@ def main():
     speed = 5.4
     score = 0
     best_score = 0
+    had_prior_record = False
+    record_celebrated = False
+    record_banner_timer = 0
     lives = 3
     spawn_timer = 45
     shroom_timer = 115
@@ -410,8 +451,16 @@ def main():
     paused = False
     game_over = False
 
+    def trigger_confetti():
+        for _ in range(55):
+            confetti.append(ConfettiPiece())
+
     def reset_game():
-        nonlocal obstacles, mushrooms, items, sparkles, birds, speed, score, lives, spawn_timer, shroom_timer, bird_timer, paused, game_over
+        nonlocal obstacles, mushrooms, items, sparkles, confetti, birds
+        nonlocal speed, score, had_prior_record, record_celebrated, record_banner_timer
+        nonlocal lives, spawn_timer, shroom_timer, bird_timer, paused, game_over
+        if best_score > 0:
+            had_prior_record = True
         player.y = float(ground_y - player.h)
         player.vy = 0.0
         player.on_ground = True
@@ -421,9 +470,12 @@ def main():
         mushrooms = []
         items = []
         sparkles = []
+        confetti = []
         birds = [CuteBird(random.randint(320, WIDTH + 120)) for _ in range(3)]
         speed = 5.4
         score = 0
+        record_celebrated = False
+        record_banner_timer = 0
         lives = 3
         spawn_timer = 40
         shroom_timer = 110
@@ -559,10 +611,28 @@ def main():
                 if it.x < -40:
                     items.remove(it)
 
+            # Célébration dès que le joueur dépasse son record précédent
+            if had_prior_record and score > best_score and not record_celebrated:
+                record_celebrated = True
+                best_score = score
+                record_banner_timer = 150
+                sound.play("record")
+                trigger_confetti()
+            elif score > best_score:
+                best_score = score
+
             for sp in sparkles[:]:
                 sp.update()
                 if sp.life <= 0:
                     sparkles.remove(sp)
+
+            for cf in confetti[:]:
+                cf.update()
+                if cf.life <= 0 or cf.y > ground_y + 10:
+                    confetti.remove(cf)
+
+            if record_banner_timer > 0:
+                record_banner_timer -= 1
 
         draw_sky(screen)
         draw_sky_stars(screen, ticks)
@@ -582,7 +652,7 @@ def main():
             pygame.draw.circle(screen, HILL_BACK, (hx, ground_y), 95)
         for i in range(7):
             hx = int((i * 190 - scroll * 0.6) % (WIDTH + 200)) - 100
-            pygame.draw.circle(screen, HILL_FRONT, (hx, ground_y + 12), 72)
+            pygame.draw.circle(surface=screen, color=HILL_FRONT, center=(hx, ground_y + 12), radius=72)
 
         pygame.draw.rect(screen, GROUND_DIRT, (0, ground_y, WIDTH, HEIGHT - ground_y))
         pygame.draw.rect(screen, GROUND_TOP, (0, ground_y, WIDTH, 18))
@@ -599,6 +669,8 @@ def main():
         player.draw(screen, ticks)
         for sp in sparkles:
             sp.draw(screen)
+        for cf in confetti:
+            cf.draw(screen)
 
         hud = font_hud.render(f"Score : {score}   |   Record : {best_score}", True, TEXT_DARK)
         screen.blit(hud, (24, 16))
@@ -606,6 +678,10 @@ def main():
         audio_lbl = "ON" if sound.enabled else "OFF"
         tip = font_small.render(f"Son : {audio_lbl} (M)   |   P : Pause   |   R : Reset", True, TEXT_DARK)
         screen.blit(tip, (WIDTH - tip.get_width() - 24, 22))
+
+        if record_banner_timer > 0:
+            badge = font_hud.render("NOUVEAU RECORD !", True, HEART_PINK)
+            screen.blit(badge, (WIDTH // 2 - badge.get_width() // 2, 18))
 
         if paused and not game_over:
             msg = font_big.render("Pause — Appuie sur P pour reprendre", True, TEXT_DARK)
