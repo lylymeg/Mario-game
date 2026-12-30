@@ -13,7 +13,7 @@ except pygame.error:
 
 WIDTH, HEIGHT = 920, 480
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Cute Mario Run — Pastel Confetti Edition")
+pygame.display.set_caption("Cute Mario Run — Pink Dash Edition")
 clock = pygame.time.Clock()
 
 # Palette bébé rose & nuages tout doux
@@ -58,6 +58,7 @@ PIPE_GREEN = (146, 214, 188)
 PIPE_LIGHT = (186, 236, 216)
 BLOCK_GOLD = (255, 216, 128)
 HEART_PINK = (248, 104, 154)
+DASH_PINK = (255, 152, 198)
 SHROOM_CAP = (236, 118, 158)
 SHROOM_SPOT = (255, 246, 250)
 SHROOM_STEM = (255, 236, 222)
@@ -81,6 +82,7 @@ class CuteSoundEngine:
             self.sounds = {
                 "jump": self._tone(520, 0.11, 0.14),
                 "double": self._tone(740, 0.13, 0.15),
+                "dash": self._tone(880, 0.09, 0.13),
                 "coin": self._tone(988, 0.14, 0.15),
                 "heart": self._tone(660, 0.22, 0.16),
                 "stomp": self._tone(420, 0.10, 0.14),
@@ -101,6 +103,28 @@ class CuteSoundEngine:
     def play(self, name):
         if self.enabled and name in self.sounds:
             self.sounds[name].play()
+
+
+class DashGhost:
+    def __init__(self, x, y, w, h):
+        self.x = float(x)
+        self.y = float(y)
+        self.w = w
+        self.h = h
+        self.life = 14
+        self.max_life = 14
+
+    def update(self, scroll_speed):
+        self.x -= scroll_speed * 0.45
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = int(155 * (self.life / self.max_life))
+        ghost = pygame.Surface((self.w + 4, self.h + 4), pygame.SRCALPHA)
+        pygame.draw.rect(ghost, (*DASH_PINK, alpha), (2, 2, self.w, self.h), border_radius=8)
+        surface.blit(ghost, (int(self.x) - 2, int(self.y) - 2))
 
 
 class ConfettiPiece:
@@ -215,6 +239,8 @@ class Player:
         self.on_ground = True
         self.jumps_left = 2
         self.invuln = 0
+        self.dash_timer = 0
+        self.dash_cooldown = 0
 
     def jump(self, sparkles, sound):
         if self.jumps_left > 0:
@@ -227,28 +253,48 @@ class Player:
                 for _ in range(7):
                     sparkles.append(Sparkle(self.x + self.w // 2, self.y + self.h, CLOUD_WHITE))
 
+    def dash(self, ghosts, sparkles, sound):
+        if self.dash_cooldown == 0 and self.dash_timer == 0:
+            self.dash_timer = 12
+            self.dash_cooldown = 55
+            self.vy = min(self.vy, 0.0)
+            sound.play("dash")
+            for _ in range(6):
+                sparkles.append(Sparkle(self.x, self.y + self.h // 2, DASH_PINK))
+            ghosts.append(DashGhost(self.x, self.y, self.w, self.h))
+
     def bounce(self):
         self.vy = -10.8
         self.on_ground = False
         self.jumps_left = 1
 
-    def update(self):
-        self.vy += 0.68
-        self.y += self.vy
+    def update(self, ghosts):
+        if self.dash_timer > 0:
+            self.dash_timer -= 1
+            self.vy = 0.0
+            if self.dash_timer % 2 == 0:
+                ghosts.append(DashGhost(self.x, self.y, self.w, self.h))
+        else:
+            self.vy += 0.68
+            self.y += self.vy
+
         floor = self.ground_y - self.h
         if self.y >= floor:
             self.y = float(floor)
             self.vy = 0.0
             self.on_ground = True
             self.jumps_left = 2
+
         if self.invuln > 0:
             self.invuln -= 1
+        if self.dash_cooldown > 0:
+            self.dash_cooldown -= 1
 
     def rect(self):
         return pygame.Rect(int(self.x), int(self.y), self.w, self.h)
 
     def draw(self, surface, ticks):
-        if self.invuln > 0 and (ticks // 80) % 2 == 0:
+        if self.invuln > 0 and self.dash_timer == 0 and (ticks // 80) % 2 == 0:
             return
         ix, iy = int(self.x), int(self.y)
         step = int(ticks * 0.012) % 2 if self.on_ground else 0
@@ -433,6 +479,7 @@ def main():
     mushrooms = []
     items = []
     sparkles = []
+    ghosts = []
     confetti = []
     birds = [CuteBird(random.randint(320, WIDTH + 120)) for _ in range(3)]
     flowers = [GroundFlower(i * 68 + random.randint(0, 26), ground_y) for i in range(16)]
@@ -456,7 +503,7 @@ def main():
             confetti.append(ConfettiPiece())
 
     def reset_game():
-        nonlocal obstacles, mushrooms, items, sparkles, confetti, birds
+        nonlocal obstacles, mushrooms, items, sparkles, ghosts, confetti, birds
         nonlocal speed, score, had_prior_record, record_celebrated, record_banner_timer
         nonlocal lives, spawn_timer, shroom_timer, bird_timer, paused, game_over
         if best_score > 0:
@@ -466,10 +513,13 @@ def main():
         player.on_ground = True
         player.jumps_left = 2
         player.invuln = 0
+        player.dash_timer = 0
+        player.dash_cooldown = 0
         obstacles = []
         mushrooms = []
         items = []
         sparkles = []
+        ghosts = []
         confetti = []
         birds = [CuteBird(random.randint(320, WIDTH + 120)) for _ in range(3)]
         speed = 5.4
@@ -495,6 +545,9 @@ def main():
                     sound.enabled = not sound.enabled
                 elif event.key == pygame.K_p and not game_over:
                     paused = not paused
+                elif event.key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
+                    if not game_over and not paused:
+                        player.dash(ghosts, sparkles, sound)
                 elif event.key in (pygame.K_SPACE, pygame.K_UP, pygame.K_w):
                     if game_over:
                         reset_game()
@@ -509,12 +562,13 @@ def main():
                     player.jump(sparkles, sound)
 
         if not game_over and not paused:
-            scroll += speed
+            active_speed = speed * (1.75 if player.dash_timer > 0 else 1.0)
+            scroll += active_speed
             speed = min(10.5, speed + 0.0018)
-            player.update()
+            player.update(ghosts)
 
             for fl in flowers:
-                fl.x -= speed
+                fl.x -= active_speed
                 if fl.x < -20:
                     fl.x = WIDTH + random.randint(10, 45)
                     fl.color = random.choice(FLOWER_COLORS)
@@ -553,8 +607,13 @@ def main():
                     birds.remove(bird)
 
             for obs in obstacles[:]:
-                obs.x -= speed
-                if not obs.hit and player.invuln == 0 and obs.rect().inflate(-6, -4).colliderect(p_rect):
+                obs.x -= active_speed
+                if (
+                    not obs.hit
+                    and player.invuln == 0
+                    and player.dash_timer == 0
+                    and obs.rect().inflate(-6, -4).colliderect(p_rect)
+                ):
                     obs.hit = True
                     lives -= 1
                     player.invuln = 75
@@ -570,13 +629,14 @@ def main():
                         score += 1
 
             for sh in mushrooms[:]:
-                sh.update(speed)
+                sh.update(active_speed)
                 sh_rect = sh.rect()
                 if not sh.squashed and sh_rect.inflate(-4, -4).colliderect(p_rect):
-                    if player.vy > 0 and p_rect.bottom <= sh_rect.centery + 8:
+                    if player.dash_timer > 0 or (player.vy > 0 and p_rect.bottom <= sh_rect.centery + 8):
                         sh.squashed = True
                         sh.squash_timer = 18
-                        player.bounce()
+                        if player.dash_timer == 0:
+                            player.bounce()
                         score += 2
                         sound.play("stomp")
                         for _ in range(9):
@@ -595,7 +655,7 @@ def main():
                     mushrooms.remove(sh)
 
             for it in items[:]:
-                it.x -= speed
+                it.x -= active_speed
                 if not it.collected and it.rect().inflate(8, 8).colliderect(p_rect):
                     it.collected = True
                     if it.kind == "heart":
@@ -611,7 +671,6 @@ def main():
                 if it.x < -40:
                     items.remove(it)
 
-            # Célébration dès que le joueur dépasse son record précédent
             if had_prior_record and score > best_score and not record_celebrated:
                 record_celebrated = True
                 best_score = score
@@ -620,6 +679,11 @@ def main():
                 trigger_confetti()
             elif score > best_score:
                 best_score = score
+
+            for gh in ghosts[:]:
+                gh.update(active_speed)
+                if gh.life <= 0:
+                    ghosts.remove(gh)
 
             for sp in sparkles[:]:
                 sp.update()
@@ -666,6 +730,8 @@ def main():
             obs.draw(screen)
         for sh in mushrooms:
             sh.draw(screen, ticks)
+        for gh in ghosts:
+            gh.draw(screen)
         player.draw(screen, ticks)
         for sp in sparkles:
             sp.draw(screen)
@@ -675,8 +741,10 @@ def main():
         hud = font_hud.render(f"Score : {score}   |   Record : {best_score}", True, TEXT_DARK)
         screen.blit(hud, (24, 16))
         draw_hearts(screen, lives)
+
+        dash_state = "PRÊT" if player.dash_cooldown == 0 else f"{int((1 - player.dash_cooldown / 55) * 100)}%"
         audio_lbl = "ON" if sound.enabled else "OFF"
-        tip = font_small.render(f"Son : {audio_lbl} (M)   |   P : Pause   |   R : Reset", True, TEXT_DARK)
+        tip = font_small.render(f"Dash (Shift) : {dash_state}   |   Son : {audio_lbl} (M)   |   P : Pause", True, TEXT_DARK)
         screen.blit(tip, (WIDTH - tip.get_width() - 24, 22))
 
         if record_banner_timer > 0:
